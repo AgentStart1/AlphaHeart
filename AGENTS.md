@@ -73,7 +73,7 @@
 - 测试用于发现问题。测试发现问题时，修复问题，不在测试中绕过。
 - 用例中的步骤确有依赖时，才添加额外测试步骤。
 - 将重复步骤提取为辅助方法。
-- Android Appium 测试需要真实设备或模拟器，同一设备不能并发运行。调用方必须在完整 `--e2e` Appium 序列期间持有设备端锁租约，并持续刷新到释放；`build-and-test.sh` 不获取或释放锁。
+- Android Appium 测试需要真实设备或模拟器。完整 `--e2e` 序列期间，同一设备上的安装与测试需要串行执行。
 - `build-and-test.sh` 仅通过 `--android`、`--desktop`、`--compose` 和 `--e2e` 编排设备、UI 和端到端测试；普通单元测试直接使用 Gradle。
 - Appium 源码和运行器位于独立 `*Appium` 模块的 `src/appiumTest/kotlin`，依赖已构建或安装的应用产物，而非应用实现代码。
 - Appium `appiumTest` 任务必须禁用 Gradle up-to-date 复用，让每次明确 E2E 调用都重新驱动目标。
@@ -94,7 +94,7 @@
 - 共享 Kotlin/JS 和 Wasm Yarn root extension 只在根构建配置；子项目不覆盖 lockfile 位置。JS 和 Wasm lockfile 分别保存在 `kotlin-js-store`，npm 依赖变化后重新生成受影响 lockfile。
 - 保持现有测试兼容。必须更新测试时，解释迁移原因和步骤。
 - 将编码或扫描项目时学到的规则知识保存到本文件。
-- Android KMP 设备测试覆盖共享 Compose 测试时必须包含 `commonTest`，在 `src/androidDeviceTest/AndroidManifest.xml` 声明仅供测试的宿主 Activity。UI 测试保持设备唤醒，释放租约前恢复临时电源设置。
+- Android KMP 设备测试覆盖共享 Compose 测试时必须包含 `commonTest`，在 `src/androidDeviceTest/AndroidManifest.xml` 声明仅供测试的宿主 Activity。UI 测试保持设备唤醒，结束后恢复临时电源设置。
 
 - Compose 图标使用共享的 Lucide 映射。清理图标依赖时核对传递依赖与打包资源，裁剪使用 Krop Core，预览和工具栏由应用提供。
 
@@ -123,7 +123,7 @@
 - 增加宿主测试 fork 仅限根 build.gradle.kts 已审阅白名单，保留共享设备和桌面串行。测试镜像上下文按模块隔离，构建期间不可变；保留源码构建共享可写缓存锁。Detekt 2.0.0-alpha.6 Worker API 不能配置进程堆且 Compose 分析失败，上游限制解决前保持禁用。
 - 扩大宿主测试并发前，核实临时路径、端口和持久命名空间隔离。包含纯测试及 Docker／原生模型集成测试的模块不是纯测试模块，未审阅夹具前不扩大整个测试任务并发。settings.gradle.kts 排除的非活动模块不需要并发配置。
 - 使用相同显式任务及重跑、缓存策略比较构建并发。双模块编译、六模块编译和全 assemble 是不同负载，不能证明并行加速或回归。
-- 判定 VM 停止前，使用足够读取权限核实状态；受限探测可能只反映无法访问服务。对旧版空闲 guest 应用 skill 模板时，将生成 Linux 脚本规范为 LF，保留默认 Docker 发布池并恢复互不重叠的出站端口。独立于项目配置验证已安装环境工具。
+- 判定 VM 停止前，使用足够读取权限核实状态；受限探测可能只反映无法访问服务。更新旧版空闲虚拟机的配置时，生成的 Linux 脚本使用 LF，保留默认 Docker 发布池和互不重叠的出站端口。
 - 上传和分块暂存文件按请求使用唯一名称原子创建；客户端文件名和上传 ID 跨进程不唯一。正文接收放在清理边界内。runTest 中真实 RPC 关闭等待使用真实调度器，避免虚拟时间在 I/O 完成前到期，保留已有超时。
 - Linux AT-SPI 可能向无障碍标签追加逗号分隔的徽标后缀。在合并名称中匹配完整标签，不匹配任意子串。认证 E2E 需要 secret-tool，并在隔离测试 D-Bus 会话中运行已解锁原生 keyring，数据目录隔离。
 - E2E 选择器文字保留英语，明确设置测试 locale。恢复临时应用语言覆盖，保留产品翻译。清空数据前捕获 Android 应用 locale，因为 pm clear 也会删除该覆盖。

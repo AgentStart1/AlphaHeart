@@ -272,7 +272,7 @@ Wasm 控件始终保留标准 Compose 标签与显式无障碍描述；透明 HT
 
 JVM 和 Android 通过 `BC` 提供方，共用 ML-DSA-65 与 ML-KEM-768 的 JCA `Signature`、`KeyFactory` 操作。KEM 在 JVM 使用 Java 21 `javax.crypto.KEM`，Android 使用 BC `KEMGenerateSpec`/`KEMExtractSpec` 配合 `KeyGenerator`，因为 Android SDK 不提供 `javax.crypto.KEM`。Android 显式关闭默认 KDF，使两个平台保留与 Wasm 相同的原始 32 字节共享机密。保存的 PEM 正文仍为长格式原始密钥，不是 PKCS#8/X.509 编码。密文仍由 ML-KEM 封装后接 AES 密钥与共享机密的 XOR 结果构成。
 
-运行 `./gradlew :shared:jvmTest :shared:testAndroidHostTest -Pserver.flavor=dev -Pserver.buildType=debug --console=plain`，执行共享 JVM/Android 兼容测试。测试双向比较 JCA 实现与旧轻量 API，并验证由 Wasm 固定使用的 `@noble/post-quantum` 0.6.1 生成的固定合成向量。Gradle 安装 Wasm 依赖后，可用 `node shared/ml-crypto/generate-compatibility-vectors.mjs build/wasm` 重新生成向量；生成器使用固定合成 seed 和确定性签名。Android 宿主测试通过 Robolectric 运行。设备验证需连接 Android 设备并持有其租约，再运行 `./gradlew :shared:connectedAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.storyteller_f.shared.PostQuantumCompatibilityTest -Pserver.flavor=dev -Pserver.buildType=debug --console=plain`。设备 source set 复用 headless 兼容测试及固定向量。
+运行 `./gradlew :shared:jvmTest :shared:testAndroidHostTest -Pserver.flavor=dev -Pserver.buildType=debug --console=plain`，执行共享 JVM/Android 兼容测试。测试双向比较 JCA 实现与旧轻量 API，并验证由 Wasm 固定使用的 `@noble/post-quantum` 0.6.1 生成的固定合成向量。Gradle 安装 Wasm 依赖后，可用 `node shared/ml-crypto/generate-compatibility-vectors.mjs build/wasm` 重新生成向量；生成器使用固定合成 seed 和确定性签名。Android 宿主测试通过 Robolectric 运行。设备验证需连接一台供本次测试使用的 Android 设备，再运行 `./gradlew :shared:connectedAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.storyteller_f.shared.PostQuantumCompatibilityTest -Pserver.flavor=dev -Pserver.buildType=debug --console=plain`。设备 source set 复用 headless 兼容测试及固定向量。
 
 ## 后端测试镜像
 
@@ -546,7 +546,7 @@ Detekt 默认只读检查（`autoCorrect = false`）。显式应用支持的自�
 ./gradlew detekt --auto-correct -Pserver.flavor=dev -Pserver.buildType=debug --console=plain
 ```
 
-其余并发边界：Appium 任务使用一个测试 fork 和按平台划分的一次使用 Gradle build service（android、desktop、browser），在各平台内串行执行 App 与 Panel，同时允许不同平台在一次 Gradle 调用中并行。这些服务不协调独立 Gradle 进程，因此仍需共享设备租约。标准 --e2e 执行器在一次带 --continue 的 Gradle 调用中提交六个 Appium 和两个 CLI 目标，使某个测试失败后独立平台仍可推进。测试过滤应用于每个目标。CLI E2E 将全局 Gradle worker 数作为 fork 容量，App、Panel 任务及独立测试类可并发；目前各自只有一个包含单场景的类，所以已有套件每目标最多一个进程。测试 Docker 镜像使用独立不可变上下文并发构建。部署将全部所选目标放在一次 Compose build；独立镜像辅助程序并发启动四个构建，并等待全部结果；BuildKit sharing=locked 串行化共用 Gradle 缓存的 builder。CI concurrency 取消同一 workflow/ref 的过时运行，不限制构建内部 worker。已审查宿主测试允许列表之外的单元任务，保留 Gradle 默认单 fork；独立项目任务可并发。
+其余并发边界：Appium 任务使用一个测试 fork 和按平台划分的一次使用 Gradle build service（android、desktop、browser），在各平台内串行执行 App 与 Panel，同时允许不同平台在一次 Gradle 调用中并行。这些服务只协调同一次 Gradle 调用。独立进程使用同一设备时需要串行执行。标准 --e2e 执行器在一次带 --continue 的 Gradle 调用中提交六个 Appium 和两个 CLI 目标，使某个测试失败后独立平台仍可推进。测试过滤应用于每个目标。CLI E2E 将全局 Gradle worker 数作为 fork 容量，App、Panel 任务及独立测试类可并发；目前各自只有一个包含单场景的类，所以已有套件每目标最多一个进程。测试 Docker 镜像使用独立不可变上下文并发构建。部署将全部所选目标放在一次 Compose build；独立镜像辅助程序并发启动四个构建，并等待全部结果；BuildKit sharing=locked 串行化共用 Gradle 缓存的 builder。CI concurrency 取消同一 workflow/ref 的过时运行，不限制构建内部 worker。已审查宿主测试允许列表之外的单元任务，保留 Gradle 默认单 fork；独立项目任务可并发。
 
 已审查的 api、shared、client/core、client/composeCore、client/asciidoc-parser、backend/redis、app/composeApp、panel/composeApp、cloud/service、services/lucene-protocol、cloud/filesystem-service、cloud/lucene-service、dev/appiumCore 和 cloud/worker 宿主测试任务，默认 fork 容量使用 Gradle 最大 worker 数，不设置独立固定上限。已审查的 backend/core、backend/filesystem、backend/lucene、backend/minio、cloud/runtime、cloud/server 和 cloud/cli 容器测试任务也使用默认 worker 容量。可用 -PunitTest.maxParallelForks=1 或其他正数覆盖这些宿主任务。UI、其他持久化和 Appium 任务保留已有 fork 设置；全部 fork 仍受 Gradle worker 容量约束。
 
@@ -606,7 +606,7 @@ GoogleLlmExecutionTest 和 OfficialProviderExecutionTest 在临时 loopback HTTP
 
 ### Panel Android 返回回归
 
-`:panel:androidAppium:appiumTest` 的 `*drawer back*` 用例在窄屏验证系统 Back 先关闭抽屉、保留用户列表，下一次 Back 才回概览。`*predictive back*` 两项用例要求 API 34+、窄屏及系统手势导航（`navigation_mode=2`）；运行前由设备管理者配置，持有设备租约并在结束后恢复设置。用例比较排除系统栏与边缘箭头的页面区域，断言手势中页面发生变化、取消后恢复原帧且页面栈不退，输出起始、进度与恢复 PNG。它们不能由三键导航或普通 Back 替代。
+`:panel:androidAppium:appiumTest` 的 `*drawer back*` 用例在窄屏验证系统 Back 先关闭抽屉、保留用户列表，下一次 Back 才回概览。`*predictive back*` 两项用例要求 API 34+、窄屏及系统手势导航（`navigation_mode=2`）；运行前配置设备，同一设备上的测试串行执行，结束后恢复设置。用例比较排除系统栏与边缘箭头的页面区域，断言手势中页面发生变化、取消后恢复原帧且页面栈不退，输出起始、进度与恢复 PNG。它们不能由三键导航或普通 Back 替代。
 
 ### Appium 产物报告
 
@@ -645,7 +645,7 @@ Filesystem 和 Lucene 服务各自打包 Logback provider 和配置，均输出�
 
 `dev/test-environments/desktop-requirements.json` 是桌面运行时需求的可移植权威来源，包含 Java/Appium 版本、普通驱动和扩展、Linux 二进制运行包、匹配原生 classpath 产物及桌面尺寸。两个远程环境文件都引用它。连接 profile、预构建包位置和平台准备由操作者管理。正常宿主 Gradle 测试前，按这些需求准备目标；应用远程运行，测试和后端夹具留在宿主。
 
-特殊运行时依赖可在平台声明 `hooks.host_prepare`，包含字面 `command` argv、相对 `cwd` 和 `timeout_seconds`；或声明 `hooks.guest_setup`，包含相对且自包含的 `script`、`interpreter`、字面 `arguments` 和 `timeout_seconds`。宿主准备可编译或打包依赖。客体初始化可配置 OS、安装预构建产物，但不得编译应用、测试或原生依赖。Guest hook 接收不透明 `TEST_DESKTOP_USER` 和 `TEST_RUNTIME_ASSETS`，不必使用提供方专用用户名或存储路径。Hook 必须前台执行，遇错失败，避免记录凭据。环境初始化器保留私有日志，失败或超时即停止；guest 脚本内容变化后需要重新初始化。这些是普通项目设置脚本，不得引用 AI 插件安装路径、VM 提供方或私有连接 profile。
+特殊运行时依赖可在平台声明 `hooks.host_prepare`，包含字面 `command` argv、相对 `cwd` 和 `timeout_seconds`；或声明 `hooks.guest_setup`，包含相对且自包含的 `script`、`interpreter`、字面 `arguments` 和 `timeout_seconds`。宿主准备可编译或打包依赖。客体初始化可配置 OS、安装预构建产物，但不得编译应用、测试或原生依赖。Guest hook 接收不透明 `TEST_DESKTOP_USER` 和 `TEST_RUNTIME_ASSETS`，不必使用提供方专用用户名或存储路径。Hook 必须前台执行，遇错失败，避免记录凭据。环境初始化器保留私有日志，失败或超时即停止；guest 脚本内容变化后需要重新初始化。项目设置脚本使用可移植路径和标准接口，私有连接配置由运行环境提供。
 
 原生无障碍诊断来自当前 Appium 会话 page source 和报告截图。原生 driver 构造函数接收用例 AppiumTestReport，成功快照和失败捕获都使用其管理的产物目录。快照收集失败单独记录，不替代原始用例失败；收集错误保持独立附件。Tao 不提供 AWT 无障碍树，旧 attach-agent exporter 和 Java bridge 已移除，不把空 AWT 树报告为原生诊断。
 
@@ -827,7 +827,7 @@ Skiko 0.156.1 暴露 `Canvas.recordingContext`，但是否可用取决于 canvas
 
 Android、桌面和 Wasm 通过 `MediaPlayerSurface` 渲染传输控制。视觉布局、时间格式、seek、音量菜单和展开行为保留在通用组件，适配层只转换引擎状态和命令。展开保留调用方管理的播放引擎。Android 将 playlist 和画中画入口加入共享 options menu，不在播放器下另设工具栏。桌面进度由 `DesktopVideoHost` 在 worker 采样；共享 UI 边界的媒体时间为秒，音量范围为 0..1。桌面 Retry 替换失败 native player 并恢复播放；初始音频预览保持暂停。Android 默认 playlist 条目使用媒体标题或文件名，不用源 URL。
 
-Android 原生播放回归位于 `:app:androidAppium:appiumTest`，通过 `*video expansion*`、`*video playlist*`、`*picture in picture*`、`*audio seeks*` 和 `*audio volume restores*` 过滤，使用内置真实媒体夹具、解码 RGB 帧检查和原生进度、音量状态。保留普通设备租约、Appium/后端前提及 flavor/build-type 属性。展开的 Android SurfaceView 可能不在无障碍树中；帧检查读取已验证对话框截图。
+Android 原生播放回归位于 `:app:androidAppium:appiumTest`，通过 `*video expansion*`、`*video playlist*`、`*picture in picture*`、`*audio seeks*` 和 `*audio volume restores*` 过滤，使用内置真实媒体夹具、解码 RGB 帧检查和原生进度、音量状态。遵循 Appium、后端和 flavor/build-type 前提。展开的 Android SurfaceView 可能不在无障碍树中；帧检查读取已验证对话框截图。
 
 使用标准 flavor/build-type 属性运行 `:client:composeCore:jvmTest` 聚焦用例 `*MediaTimeTest`、`*MediaVolumeControlTest`、`*MediaPlayerSurfaceTest` 和 `*DesktopVideoHostTest`。Surface 测试使用合成媒体状态，布局截图保存到 `client/composeCore/build/test-results/jvmTest/media-ui`，不需要账户或播放器。
 
@@ -951,7 +951,7 @@ RGBA 帧在发布时从导入协程转交给稳定 bitmap 管理者。管理者�
 
 ## 离线 E2E 应用覆盖率
 
-向 `scripts/test_scripts/build-and-test.sh --e2e --plain` 添加 `--coverage`，或向显式 Appium/CLI E2E Gradle 任务传入 `-Pe2e.coverage=true -Pserver.flavor=dev -Pserver.buildType=debug`。关闭覆盖率时，普通分发和 release 应用不包含 control receiver、collector 或重写字节码。整个命令包括安装，都必须获取并续租 Android 设备租约。桌面仍需可交互、未锁定会话。Windows 桌面进程 PATH 不应包含 MSYS 图形 DLL 目录，混用其 EGL 与 Nucleus 内置 ANGLE 可导致启动崩溃。带覆盖率的 Windows launcher 使用 manifest classpath JAR，在不超出 cmd.exe 命令长度限制的同时保留依赖顺序。
+向 `scripts/test_scripts/build-and-test.sh --e2e --plain` 添加 `--coverage`，或向显式 Appium/CLI E2E Gradle 任务传入 `-Pe2e.coverage=true -Pserver.flavor=dev -Pserver.buildType=debug`。关闭覆盖率时，普通分发和 release 应用不包含 control receiver、collector 或重写字节码。安装和测试期间，同一 Android 设备应由本次运行独占。桌面仍需可交互、未锁定会话。Windows 桌面进程 PATH 不应包含 MSYS 图形 DLL 目录，混用其 EGL 与 Nucleus 内置 ANGLE 可导致启动崩溃。带覆盖率的 Windows launcher 使用 manifest classpath JAR，在不超出 cmd.exe 命令长度限制的同时保留依赖顺序。
 
 JVM 应用分发、桌面 classpath 和后端测试镜像使用 Kover 0.9.11 离线插桩。Android debug 在 D8 前转换项目所有的 class 文件，使用相同 Kover runtime。测试专用 counter-store 边界让快照与计数更新串行。JVM 快照使用每进程文件请求及进程管理的 running/shutdown marker；Android 快照使用仅 debuggable、受系统 DUMP 权限保护的 receiver。Driver 关闭、force-stop 或容器删除前收集快照，包括失败和应用重启前。私有控制文件随夹具移除，导出的二进制报告与用例产物保留。桌面根据 launcher 文件选择当前 launch PID。Driver 强制退出可能留下旧 running marker；保留已导出快照，重启后不再请求退役进程。
 
@@ -1047,7 +1047,7 @@ Android、JVM、Wasm 发布 family 前，拒绝重复 weight/style，比较文�
 
 共享 stateIn replay 在有订阅或停止宽限期间，管理最近构建 FontFamily/resolver。框架和活动 renderer 可能保留更久。Native backing file 保持可供另一展示 resolver 使用；移除 idle flow 不得关闭内容仍引用的框架资源。Skia 公共 loader 对无效输入静默替换系统 face，因此框架加载前仍需显式验证，每次构造增加第二次解析。Wasm LoadedFont 保留 byte supplier，这些数组和 Skia native data 与 family 同寿命，不另设源字节缓存。ByteArray/JS/Skia 转换仍可能复制。浏览器字体保留按 server 最多跟踪 12 个成功 OPFS 版本，源与展开数据各有独立 128 MiB 预算。索引位于新 public server root，不读取旧 retention index。驱逐删除 revision 前，获取与传输和构造相同的 server/file 租约。Retention 只针对字体，不针对普通下载，系统字体权限字节仍独立。
 
-Android native 字体加载和无效文件拒绝在设备执行 `:app:composeApp:connectedAndroidDeviceTest -Pandroid.testInstrumentationRunnerArguments.class=fonts.AndroidCommunityFontTest`。保留正常 flavor/build-type 属性及设备租约，测试使用原生字体引擎。
+Android native 字体加载和无效文件拒绝在设备执行 `:app:composeApp:connectedAndroidDeviceTest -Pandroid.testInstrumentationRunnerArguments.class=fonts.AndroidCommunityFontTest`。传入常规 flavor/build-type 属性，使用本次测试专用的设备。测试使用原生字体引擎。
 
 使用正常 flavor/build-type 属性运行 `:app:composeApp:jvmTest --tests 'fonts.*'`、`:app:composeApp:adaptiveUiTest --tests 'device_based.Community*'` 和 `:app:composeApp:wasmJsBrowserTest --tests '*CommunityFontBrowserTest*'`。Store 测试改用连续观察及显式 resume，取代已停用 load/retry 和 cache-eviction 约定。JVM 覆盖共享构造、idle replay 释放、跳过中间快照、generation 更新、账户 client 关闭、server/旧 SQLite 集合隔离、完成顺序、磁盘缓存重建和修复、显式重试、Range、取消及真实 SQLite record identity。
 
