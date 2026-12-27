@@ -1,10 +1,31 @@
 name: Test
 
 on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths:
+      - '.github/workflows/test.yml'
+      - '.github/workflows/publish.yml'
+      - '.github/workflows/release.yml'
+      - 'app/**'
+      - 'shared/**'
+      - 'scripts/**'
+      - 'gradle/**'
+      - 'client/**'
+      - 'api/**'
+      - 'panel/**'
+      - 'backend/**'
+      - 'cloud/**'
+      - 'bgscripts/**'
+      - '*.kts'
+      - 'Dockerfile'
   pull_request:
     branches: [ "main" ]
     paths:
       - '.github/workflows/test.yml'
+      - '.github/workflows/publish.yml'
+      - '.github/workflows/release.yml'
       - 'app/**'
       - 'shared/**'
       - 'scripts/**'
@@ -39,7 +60,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
           cache-cleanup: on-success
 
       - name: Compile
@@ -47,3 +68,13 @@ jobs:
 
       - name: Static check
         run: ./gradlew detekt --console=plain
+
+  package:
+    needs: check
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: read
+    with:
+      use-cache: true
+    secrets: inherit
