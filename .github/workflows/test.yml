@@ -75,6 +75,4 @@ jobs:
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read
-    with:
-      use-cache: true
     secrets: inherit

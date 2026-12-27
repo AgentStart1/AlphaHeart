@@ -2,11 +2,6 @@ name: Build packages
 
 on:
   workflow_call:
-    inputs:
-      use-cache:
-        description: Allow dependency caches for this build
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,7 +31,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
-          cache-disabled: ${{ !inputs.use-cache }}
 
       - name: Build alpha app
         run: |
@@ -74,7 +68,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
-          cache-disabled: ${{ !inputs.use-cache }}
 
       - name: Build alpha deb
         run: |
@@ -112,7 +105,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
-          cache-disabled: ${{ !inputs.use-cache }}
           # setup-gradle v6.2 cleanup removes Windows cache paths before saving.
           # Restore on-success after https://github.com/gradle/actions/issues/1013 is fixed.
           cache-cleanup: never
@@ -152,7 +144,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
-          cache-disabled: ${{ !inputs.use-cache }}
 
       - name: Build alpha dmg
         run: |
