@@ -1,43 +1,9 @@
 name: Test
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
-    paths:
-      - '.github/workflows/test.yml'
-      - '.github/workflows/publish.yml'
-      - '.github/workflows/release.yml'
-      - 'app/**'
-      - 'shared/**'
-      - 'scripts/**'
-      - 'gradle/**'
-      - 'client/**'
-      - 'api/**'
-      - 'panel/**'
-      - 'backend/**'
-      - 'cloud/**'
-      - 'bgscripts/**'
-      - '*.kts'
-      - 'Dockerfile'
   pull_request:
-    branches: [ "main" ]
-    paths:
-      - '.github/workflows/test.yml'
-      - '.github/workflows/publish.yml'
-      - '.github/workflows/release.yml'
-      - 'app/**'
-      - 'shared/**'
-      - 'scripts/**'
-      - 'gradle/**'
-      - 'client/**'
-      - 'api/**'
-      - 'panel/**'
-      - 'backend/**'
-      - 'cloud/**'
-      - 'bot/**'
-      - 'bgscripts/**'
-      - '*.kts'
+    branches: [main]
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -69,10 +35,5 @@ jobs:
       - name: Static check
         run: ./gradlew detekt --console=plain
 
-  package:
-    needs: check
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/release.yml
-    permissions:
-      contents: read
-    secrets: inherit
+      - name: Run unit tests
+        run: ./gradlew check --console=plain
