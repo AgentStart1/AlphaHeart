@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,5 +35,30 @@ jobs:
       - name: Static check
         run: ./gradlew detekt --console=plain
 
-      - name: Run unit tests
-        run: ./gradlew check --console=plain
+      - name: Install Linux keyring and WebRTC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dbus-daemon gnome-keyring libsecret-1-0 libsecret-tools \
+            libasound2t64 libpulse0 libpipewire-0.3-0t64 libgbm1 libegl1 libgl1 \
+            libx11-6 libxcomposite1 libxfixes3 libxtst6 libxrandr2 libxdamage1 libxext6
+
+      - name: Prepare MinIO for Testcontainers
+        run: |
+          # Docker Hub no longer serves the release used by the storage tests.
+          version=$(sed -n 's/.*const val MINIO = "minio\/minio:\(RELEASE\.[0-9TZ-]*\)".*/\1/p' \
+            backend/core/src/main/kotlin/com/storyteller_f/alphaheart/backend/core/Connection.kt)
+          [[ "$version" =~ ^RELEASE\.[0-9TZ-]+$ ]]
+          docker build --build-arg "MINIO_VERSION=$version" -t "minio/minio:$version" - < minio.Dockerfile
+
+      - name: Run unit tests with an isolated keyring
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/test-data"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/test-runtime"
+          install -d -m 700 "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          dbus-run-session -- bash -eo pipefail <<'TEST'
+          openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets
+          printf 'probe' | secret-tool store --label=CI purpose readiness
+          secret-tool clear purpose readiness
+          ./gradlew check --console=plain --no-daemon
+          TEST
