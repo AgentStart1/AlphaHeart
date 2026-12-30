@@ -43,7 +43,11 @@ jobs:
           version=$(sed -n 's/.*const val MINIO = "minio\/minio:\(RELEASE\.[0-9TZ-]*\)".*/\1/p' \
             backend/core/src/main/kotlin/com/storyteller_f/alphaheart/backend/core/Connection.kt)
           [[ "$version" =~ ^RELEASE\.[0-9TZ-]+$ ]]
-          docker build --build-arg "MINIO_VERSION=$version" -t "minio/minio:$version" - < minio.Dockerfile
+          # Keep the test image but discard the Go build layers before Gradle runs.
+          builder=$(docker buildx create --driver docker-container)
+          trap 'docker buildx rm "$builder"' EXIT
+          docker buildx build --builder "$builder" --load --build-arg "MINIO_VERSION=$version" \
+            -t "minio/minio:$version" - < minio.Dockerfile
 
       - name: Compile
         run: ./gradlew compileAllNoRelease --console=plain
@@ -53,6 +57,10 @@ jobs:
 
       - name: Run unit tests with an isolated keyring
         run: |
+          # Tests need a new process inside D-Bus. Release the compiler daemon first.
+          ./gradlew --stop
+          df -h /
+          free -h
           export XDG_DATA_HOME="$RUNNER_TEMP/test-data"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/test-runtime"
           install -d -m 700 "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
@@ -60,5 +68,5 @@ jobs:
           openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets
           printf 'probe' | secret-tool store --label=CI purpose readiness
           secret-tool clear purpose readiness
-          ./gradlew check --console=plain --no-daemon
+          ./gradlew check --console=plain --no-daemon --max-workers=2 -PunitTest.maxParallelForks=1
           TEST
